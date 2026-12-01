@@ -447,3 +447,97 @@ test("SharedPosts enforces filtered queries, author edits, and atomic cheers", a
   await assertFails(bobDb.collection("shared_posts").doc("pub_post").delete());
   await assertSucceeds(aliceDb.collection("shared_posts").doc("pub_post").delete());
 });
+
+// 7. CompanionPet CRUD & cross-user isolation
+test("Owner can manage CompanionPet; invalid stats & cross-user access fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastTime(10000);
+  const petRef = aliceDb.collection("users").doc(ALICE_UID).collection("companion_pet").doc("main");
+
+  await assertSucceeds(
+    petRef.set({
+      userId: ALICE_UID,
+      petName: "Mochi",
+      species: "MOCHI_CAT",
+      hunger: 75,
+      energy: 80,
+      happiness: 85,
+      xp: 0,
+      level: 1,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    petRef.update({
+      happiness: 95,
+      xp: 20,
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Reject out-of-range stat
+  await assertFails(
+    petRef.update({
+      hunger: 150,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Cross-user denial
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("companion_pet").doc("main").get()
+  );
+});
+
+// 8. MoodSong CRUD & cross-user isolation
+test("Owner can manage MoodSongs; invalid soundKey & cross-user access fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastTime(10000);
+  const songsRef = aliceDb.collection("users").doc(ALICE_UID).collection("songs");
+
+  await assertSucceeds(
+    songsRef.doc("song_1").set({
+      userId: ALICE_UID,
+      title: "Glacier Lo-Fi",
+      artist: "MoodyFit Studio",
+      moodTag: "CALM",
+      soundKey: "GLACIER_LOFI",
+      bpm: 82,
+      favorite: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(songsRef.get());
+
+  await assertSucceeds(
+    songsRef.doc("song_1").update({
+      favorite: false,
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  await assertFails(
+    songsRef.doc("song_2").set({
+      userId: ALICE_UID,
+      title: "Invalid Track",
+      artist: "Unknown",
+      moodTag: "CALM",
+      soundKey: "FAKE_TRACK",
+      bpm: 90,
+      favorite: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("songs").get()
+  );
+});
+

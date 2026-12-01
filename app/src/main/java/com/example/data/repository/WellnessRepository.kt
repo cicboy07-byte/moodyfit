@@ -3,16 +3,21 @@ package com.example.data.repository
 import android.content.Context
 import com.example.R
 import com.example.data.model.CheeredPost
+import com.example.data.model.CompanionPet
 import com.example.data.model.CycleMood
 import com.example.data.model.FitnessGoal
 import com.example.data.model.FlowIntensity
 import com.example.data.model.GoalCategory
 import com.example.data.model.MealPlan
 import com.example.data.model.MealSlot
+import com.example.data.model.MoodSong
 import com.example.data.model.PeriodLog
+import com.example.data.model.PetSpecies
 import com.example.data.model.PostVisibility
 import com.example.data.model.SharedPost
 import com.example.data.model.SharedPostType
+import com.example.data.model.SongMood
+import com.example.data.model.SoundKey
 import com.example.data.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -98,7 +103,7 @@ class WellnessRepository(
             val docRef = db.collection("users").document(uid)
             val existing = docRef.get().await()
             if (!existing.exists()) {
-                val safeName = displayName.trim().ifBlank { "Lumina Member" }.take(60)
+                val safeName = displayName.trim().ifBlank { "MoodyFit Member" }.take(60)
                 val payload = mutableMapOf<String, Any>(
                     "userId" to uid,
                     "displayName" to safeName,
@@ -156,6 +161,256 @@ class WellnessRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- Companion Pet ---
+    fun observeCompanionPet(userId: String): Flow<CompanionPet?> {
+        val path = "users/$userId/companion_pet/main"
+        return observeCollection(
+            uid = userId,
+            path = path,
+            stream = db.collection("users").document(userId)
+                .collection("companion_pet").document("main")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObject(
+                        CompanionPet::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+        )
+    }
+
+    suspend fun ensureCompanionPet(userId: String): Result<Unit> {
+        val docPath = "users/$userId/companion_pet/main"
+        return try {
+            val uid = requireUserId(userId)
+            val petRef = db.collection("users").document(uid)
+                .collection("companion_pet").document("main")
+            val existing = petRef.get().await()
+            if (!existing.exists()) {
+                petRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "petName" to "Mochi",
+                        "species" to PetSpecies.MOCHI_CAT.name,
+                        "hunger" to 75L,
+                        "energy" to 80L,
+                        "happiness" to 85L,
+                        "xp" to 0L,
+                        "level" to 1L,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCompanionPet(
+        userId: String,
+        petName: String,
+        species: PetSpecies,
+        hunger: Long,
+        energy: Long,
+        happiness: Long,
+        xp: Long
+    ): Result<Unit> {
+        val docPath = "users/$userId/companion_pet/main"
+        return try {
+            val uid = requireUserId(userId)
+            val cleanName = petName.trim()
+            require(cleanName.length in 1..40) { "Pet name must be 1 to 40 characters." }
+            val safeHunger = hunger.coerceIn(0L, 100L)
+            val safeEnergy = energy.coerceIn(0L, 100L)
+            val safeHappiness = happiness.coerceIn(0L, 100L)
+            val safeXp = xp.coerceIn(0L, 1_000_000L)
+            val safeLevel = ((safeXp / 100L) + 1L).coerceIn(1L, 500L)
+
+            val petRef = db.collection("users").document(uid)
+                .collection("companion_pet").document("main")
+            val snapshot = petRef.get().await()
+            if (!snapshot.exists()) {
+                petRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "petName" to cleanName,
+                        "species" to species.name,
+                        "hunger" to safeHunger,
+                        "energy" to safeEnergy,
+                        "happiness" to safeHappiness,
+                        "xp" to safeXp,
+                        "level" to safeLevel,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                petRef.update(
+                    mapOf(
+                        "petName" to cleanName,
+                        "species" to species.name,
+                        "hunger" to safeHunger,
+                        "energy" to safeEnergy,
+                        "happiness" to safeHappiness,
+                        "xp" to safeXp,
+                        "level" to safeLevel,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- Mood Songs ---
+    fun observeMoodSongs(userId: String): Flow<List<MoodSong>> {
+        val path = "users/$userId/songs"
+        return observeCollection(
+            uid = userId,
+            path = path,
+            stream = db.collection("users").document(userId)
+                .collection("songs")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        MoodSong::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+        )
+    }
+
+    suspend fun ensureDefaultSongs(userId: String): Result<Unit> {
+        val colPath = "users/$userId/songs"
+        return try {
+            val uid = requireUserId(userId)
+            val songsRef = db.collection("users").document(uid).collection("songs")
+            val existing = songsRef.limit(1).get().await()
+            if (existing.isEmpty) {
+                val defaults = listOf(
+                    Triple("Glacier Lo-Fi", SongMood.CALM, SoundKey.GLACIER_LOFI) to 82L,
+                    Triple("Rose Quartz Calm", SongMood.COZY, SoundKey.ROSE_CALM) to 72L,
+                    Triple("Pulse Cardio Beat", SongMood.ENERGETIC, SoundKey.CARDIO_PULSE) to 120L,
+                    Triple("Morning Dew Chimes", SongMood.FOCUS, SoundKey.MORNING_DEW) to 96L
+                )
+                val batch = db.batch()
+                defaults.forEachIndexed { idx, (meta, bpm) ->
+                    val doc = songsRef.document("preset_$idx")
+                    batch.set(
+                        doc,
+                        mapOf(
+                            "userId" to uid,
+                            "title" to meta.first,
+                            "artist" to "MoodyFit Studio",
+                            "moodTag" to meta.second.name,
+                            "soundKey" to meta.third.name,
+                            "bpm" to bpm,
+                            "favorite" to (idx == 0),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, colPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addMoodSong(
+        userId: String,
+        title: String,
+        artist: String,
+        moodTag: SongMood,
+        soundKey: SoundKey,
+        bpm: Long
+    ): Result<Unit> {
+        val colPath = "users/$userId/songs"
+        return try {
+            val uid = requireUserId(userId)
+            val cleanTitle = title.trim()
+            val cleanArtist = artist.trim()
+            require(cleanTitle.length in 1..80) { "Song title must be 1 to 80 characters." }
+            require(cleanArtist.length in 1..60) { "Artist must be 1 to 60 characters." }
+            require(bpm in 40L..220L) { "BPM must be between 40 and 220." }
+
+            val docRef = db.collection("users").document(uid).collection("songs").document()
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to cleanTitle,
+                    "artist" to cleanArtist,
+                    "moodTag" to moodTag.name,
+                    "soundKey" to soundKey.name,
+                    "bpm" to bpm,
+                    "favorite" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, colPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleSongFavorite(userId: String, song: MoodSong): Result<Unit> {
+        val docPath = "users/$userId/songs/${song.id}"
+        return try {
+            val uid = requireUserId(userId)
+            require(song.id.isNotBlank()) { "Song ID missing." }
+            db.collection("users").document(uid)
+                .collection("songs").document(song.id)
+                .update(
+                    mapOf(
+                        "favorite" to !song.favorite,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMoodSong(userId: String, songId: String): Result<Unit> {
+        val docPath = "users/$userId/songs/$songId"
+        return try {
+            val uid = requireUserId(userId)
+            require(songId.isNotBlank()) { "Song ID missing." }
+            db.collection("users").document(uid)
+                .collection("songs").document(songId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -655,7 +910,7 @@ class WellnessRepository(
         val colPath = "shared_posts"
         return try {
             val uid = requireUserId(userId)
-            val cleanName = authorName.trim().ifBlank { "Lumina Member" }.take(60)
+            val cleanName = authorName.trim().ifBlank { "MoodyFit Member" }.take(60)
             val cleanTitle = title.trim()
             val cleanMetric = summaryMetric.trim()
             val cleanCaption = caption.trim()

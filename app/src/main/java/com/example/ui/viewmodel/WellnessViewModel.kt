@@ -3,6 +3,8 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.MoodyAudioPlayer
+import com.example.data.model.CompanionPet
 import com.example.data.model.CycleMood
 import com.example.data.model.CycleSummary
 import com.example.data.model.FitnessGoal
@@ -10,10 +12,14 @@ import com.example.data.model.FlowIntensity
 import com.example.data.model.GoalCategory
 import com.example.data.model.MealPlan
 import com.example.data.model.MealSlot
+import com.example.data.model.MoodSong
 import com.example.data.model.PeriodLog
+import com.example.data.model.PetSpecies
 import com.example.data.model.PostVisibility
 import com.example.data.model.SharedPost
 import com.example.data.model.SharedPostType
+import com.example.data.model.SongMood
+import com.example.data.model.SoundKey
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.computeCycleSummary
@@ -34,6 +40,7 @@ import kotlinx.coroutines.launch
 
 class WellnessViewModel(
     private val repository: WellnessRepository,
+    private val audioPlayer: MoodyAudioPlayer,
     val currentUserId: String,
     private val initialDisplayName: String,
     private val initialPhotoUrl: String?
@@ -42,11 +49,15 @@ class WellnessViewModel(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    val activeSong: StateFlow<MoodSong?> = audioPlayer.activeSong
+    val isAudioPlaying: StateFlow<Boolean> = audioPlayer.isPlaying
+    val audioProgress: StateFlow<Float> = audioPlayer.progress
+
     val userProfile: StateFlow<UserProfile> = repository.observeUserProfile(currentUserId)
         .map {
             it ?: UserProfile(
                 userId = currentUserId,
-                displayName = initialDisplayName.ifBlank { "Lumina Member" },
+                displayName = initialDisplayName.ifBlank { "MoodyFit Member" },
                 photoUrl = initialPhotoUrl
             )
         }
@@ -62,10 +73,30 @@ class WellnessViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UserProfile(
                 userId = currentUserId,
-                displayName = initialDisplayName.ifBlank { "Lumina Member" },
+                displayName = initialDisplayName.ifBlank { "MoodyFit Member" },
                 photoUrl = initialPhotoUrl
             )
         )
+
+    val companionPet: StateFlow<CompanionPet> = repository.observeCompanionPet(currentUserId)
+        .map { it ?: CompanionPet(userId = currentUserId) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing companion pet", firestoreError ?: error)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = CompanionPet(userId = currentUserId)
+        )
+
+    val moodSongs: StateFlow<UiState<List<MoodSong>>> =
+        repository.observeMoodSongs(currentUserId)
+            .map { list -> list.sortedByDescending { it.favorite } }
+            .toUiState("Failed to load mood songs")
 
     val fitnessGoals: StateFlow<UiState<List<FitnessGoal>>> =
         repository.observeFitnessGoals(currentUserId)
@@ -120,7 +151,14 @@ class WellnessViewModel(
         viewModelScope.launch {
             repository.ensureUserProfile(currentUserId, initialDisplayName, initialPhotoUrl)
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Profile sync failed" }
+            repository.ensureCompanionPet(currentUserId)
+            repository.ensureDefaultSongs(currentUserId)
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        audioPlayer.release()
     }
 
     fun clearSnackbar() {
@@ -150,6 +188,147 @@ class WellnessViewModel(
         }
     }
 
+    // --- Companion Pet Actions ---
+    fun petBuddy() {
+        val pet = companionPet.value
+        viewModelScope.launch {
+            repository.updateCompanionPet(
+                userId = currentUserId,
+                petName = pet.petName,
+                species = pet.speciesEnum,
+                hunger = pet.hunger,
+                energy = pet.energy,
+                happiness = (pet.happiness + 8L).coerceAtMost(100L),
+                xp = pet.xp + 5L
+            )
+        }
+    }
+
+    fun feedBuddy() {
+        val pet = companionPet.value
+        viewModelScope.launch {
+            repository.updateCompanionPet(
+                userId = currentUserId,
+                petName = pet.petName,
+                species = pet.speciesEnum,
+                hunger = (pet.hunger + 18L).coerceAtMost(100L),
+                energy = (pet.energy + 6L).coerceAtMost(100L),
+                happiness = (pet.happiness + 6L).coerceAtMost(100L),
+                xp = pet.xp + 10L
+            ).onSuccess {
+                _snackbarMessage.value = "${pet.petName} enjoyed a healthy snack! +10 XP"
+            }
+        }
+    }
+
+    fun playWithBuddy() {
+        val pet = companionPet.value
+        viewModelScope.launch {
+            repository.updateCompanionPet(
+                userId = currentUserId,
+                petName = pet.petName,
+                species = pet.speciesEnum,
+                hunger = (pet.hunger - 5L).coerceAtLeast(10L),
+                energy = (pet.energy + 12L).coerceAtMost(100L),
+                happiness = (pet.happiness + 14L).coerceAtMost(100L),
+                xp = pet.xp + 15L
+            ).onSuccess {
+                _snackbarMessage.value = "${pet.petName} feels energized! +15 XP"
+            }
+        }
+    }
+
+    fun customizePet(petName: String, species: PetSpecies) {
+        val pet = companionPet.value
+        viewModelScope.launch {
+            repository.updateCompanionPet(
+                userId = currentUserId,
+                petName = petName,
+                species = species,
+                hunger = pet.hunger,
+                energy = pet.energy,
+                happiness = pet.happiness,
+                xp = pet.xp
+            ).onSuccess {
+                _snackbarMessage.value = "$petName is ready to cheer you on!"
+            }.onFailure {
+                _snackbarMessage.value = it.localizedMessage ?: "Could not update companion"
+            }
+        }
+    }
+
+    private fun rewardPetForWellness(hungerDelta: Long, energyDelta: Long, happinessDelta: Long, xpDelta: Long) {
+        val pet = companionPet.value
+        viewModelScope.launch {
+            repository.updateCompanionPet(
+                userId = currentUserId,
+                petName = pet.petName,
+                species = pet.speciesEnum,
+                hunger = (pet.hunger + hungerDelta).coerceIn(0L, 100L),
+                energy = (pet.energy + energyDelta).coerceIn(0L, 100L),
+                happiness = (pet.happiness + happinessDelta).coerceIn(0L, 100L),
+                xp = pet.xp + xpDelta
+            )
+        }
+    }
+
+    // --- Songs & Audio Actions ---
+    fun playOrToggleSong(song: MoodSong) {
+        audioPlayer.playOrToggle(song)
+    }
+
+    fun playNextSong() {
+        val songs = (moodSongs.value as? UiState.Success)?.data.orEmpty()
+        if (songs.isEmpty()) return
+        val currentId = audioPlayer.activeSong.value?.id
+        val idx = songs.indexOfFirst { it.id == currentId }
+        val next = songs[(idx + 1) % songs.size]
+        audioPlayer.playOrToggle(next)
+    }
+
+    fun playPreviousSong() {
+        val songs = (moodSongs.value as? UiState.Success)?.data.orEmpty()
+        if (songs.isEmpty()) return
+        val currentId = audioPlayer.activeSong.value?.id
+        val idx = songs.indexOfFirst { it.id == currentId }
+        val prevIdx = if (idx <= 0) songs.lastIndex else idx - 1
+        audioPlayer.playOrToggle(songs[prevIdx])
+    }
+
+    fun seekAudio(fraction: Float) {
+        audioPlayer.seekToFraction(fraction)
+    }
+
+    fun stopAudio() {
+        audioPlayer.stop()
+    }
+
+    fun addMoodSong(title: String, artist: String, moodTag: SongMood, soundKey: SoundKey, bpm: Long) {
+        viewModelScope.launch {
+            repository.addMoodSong(currentUserId, title, artist, moodTag, soundKey, bpm)
+                .onSuccess { _snackbarMessage.value = "Added \"$title\" to your songs" }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Could not add song" }
+        }
+    }
+
+    fun toggleSongFavorite(song: MoodSong) {
+        viewModelScope.launch {
+            repository.toggleSongFavorite(currentUserId, song)
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Update failed" }
+        }
+    }
+
+    fun deleteMoodSong(songId: String) {
+        if (audioPlayer.activeSong.value?.id == songId) {
+            audioPlayer.stop()
+        }
+        viewModelScope.launch {
+            repository.deleteMoodSong(currentUserId, songId)
+                .onSuccess { _snackbarMessage.value = "Song removed" }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Delete failed" }
+        }
+    }
+
     // --- Fitness Actions ---
     fun saveFitnessGoal(
         editingId: String?,
@@ -176,6 +355,7 @@ class WellnessViewModel(
     fun incrementFitnessGoal(goal: FitnessGoal, delta: Long) {
         viewModelScope.launch {
             repository.incrementFitnessGoal(currentUserId, goal, delta)
+                .onSuccess { rewardPetForWellness(hungerDelta = 0L, energyDelta = 6L, happinessDelta = 8L, xpDelta = 12L) }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Update failed" }
         }
     }
@@ -240,6 +420,11 @@ class WellnessViewModel(
     fun toggleMealCompleted(meal: MealPlan) {
         viewModelScope.launch {
             repository.toggleMealCompleted(currentUserId, meal)
+                .onSuccess {
+                    if (!meal.completed) {
+                        rewardPetForWellness(hungerDelta = 15L, energyDelta = 5L, happinessDelta = 8L, xpDelta = 10L)
+                    }
+                }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Update failed" }
         }
     }
@@ -321,8 +506,9 @@ class WellnessViewModel(
                 caption = caption,
                 visibility = visibility
             ).onSuccess {
+                rewardPetForWellness(hungerDelta = 0L, energyDelta = 4L, happinessDelta = 10L, xpDelta = 15L)
                 _snackbarMessage.value = if (visibility == PostVisibility.PUBLIC) {
-                    "Shared with the Lumina community"
+                    "Shared with the MoodyFit community"
                 } else {
                     "Saved to your private milestones"
                 }

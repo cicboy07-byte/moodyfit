@@ -81,6 +81,31 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidCompanionPet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.petName is string && data.petName.size() >= 1 && data.petName.size() <= 40 &&
+             data.species in ['MOCHI_CAT', 'LUMI_FOX', 'DEW_BUNNY', 'AQUA_SEAL'] &&
+             data.hunger is int && data.hunger >= 0 && data.hunger <= 100 &&
+             data.energy is int && data.energy >= 0 && data.energy <= 100 &&
+             data.happiness is int && data.happiness >= 0 && data.happiness <= 100 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+             data.level is int && data.level >= 1 && data.level <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMoodSong(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 60 &&
+             data.moodTag in ['CALM', 'ENERGETIC', 'COZY', 'FOCUS'] &&
+             data.soundKey in ['GLACIER_LOFI', 'ROSE_CALM', 'CARDIO_PULSE', 'MORNING_DEW'] &&
+             data.bpm is int && data.bpm >= 40 && data.bpm <= 220 &&
+             data.favorite is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidSharedPost(data) {
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
@@ -191,6 +216,52 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(logId);
       }
 
+      match /companion_pet/{petId} {
+        allow get: if isOwner(userId) && isValidId(petId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(petId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'petName', 'species', 'hunger', 'energy', 'happiness', 'xp', 'level', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'petName', 'species', 'hunger', 'energy', 'happiness', 'xp', 'level', 'createdAt', 'updatedAt']) &&
+                         isValidCompanionPet(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(petId) &&
+                         isValidCompanionPet(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['petName', 'species', 'hunger', 'energy', 'happiness', 'xp', 'level', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(petId);
+      }
+
+      match /songs/{songId} {
+        allow get: if isOwner(userId) && isValidId(songId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(songId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'artist', 'moodTag', 'soundKey', 'bpm', 'favorite', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'artist', 'moodTag', 'soundKey', 'bpm', 'favorite', 'createdAt', 'updatedAt']) &&
+                         isValidMoodSong(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(songId) &&
+                         isValidMoodSong(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artist', 'moodTag', 'soundKey', 'bpm', 'favorite', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(songId);
+      }
+
       match /cheered_posts/{postId} {
         allow get: if isOwner(userId) && isValidId(postId);
         allow list: if isOwner(userId);
@@ -232,13 +303,11 @@ service cloud.firestore {
                        isValidSharedPost(incoming()) &&
                        incoming().authorId == existing().authorId &&
                        incoming().createdAt == existing().createdAt && (
-                         // Tier 1: Author edits post content/visibility
                          (
                            existing().authorId == request.auth.uid &&
                            incoming().cheersCount == existing().cheersCount &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'authorPhotoUrl', 'title', 'summaryMetric', 'caption', 'visibility', 'updatedAt'])
                          ) ||
-                         // Tier 2: Authenticated community member cheers/uncheers atomically with user's cheered_posts marker
                          (
                            existing().visibility == 'PUBLIC' &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount', 'updatedAt']) &&

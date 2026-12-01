@@ -27,6 +27,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
@@ -47,9 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.model.CompanionPet
 import com.example.data.model.CycleSummary
 import com.example.data.model.FitnessGoal
 import com.example.data.model.MealPlan
+import com.example.data.model.MoodSong
 import com.example.data.model.SharedPost
 import com.example.data.model.SharedPostType
 import com.example.data.model.UiState
@@ -57,6 +62,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.currentEpochDay
 import com.example.data.model.formatEpochDay
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassPetCard
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.components.LiquidMacroBar
 import com.example.ui.components.LiquidProgressRing
@@ -65,8 +71,12 @@ import com.example.ui.theme.LocalGlassTokens
 @Composable
 fun DashboardScreen(
     profile: UserProfile,
+    pet: CompanionPet,
     goalsState: UiState<List<FitnessGoal>>,
     mealsState: UiState<List<MealPlan>>,
+    songsState: UiState<List<MoodSong>>,
+    activeSong: MoodSong?,
+    isAudioPlaying: Boolean,
     cycleSummary: CycleSummary,
     publicPostsState: UiState<List<SharedPost>>,
     cheeredPostIds: Set<String>,
@@ -80,6 +90,11 @@ fun DashboardScreen(
     onOpenAddPeriod: () -> Unit,
     onOpenShareMilestone: (SharedPostType, String, String) -> Unit,
     onToggleCheer: (SharedPost) -> Unit,
+    onPetBuddy: () -> Unit,
+    onFeedBuddy: () -> Unit,
+    onPlayWithBuddy: () -> Unit,
+    onCustomizePet: () -> Unit,
+    onPlayOrToggleSong: (MoodSong) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 112.dp)
 ) {
     val glass = LocalGlassTokens.current
@@ -94,6 +109,8 @@ fun DashboardScreen(
     val completedGoalsCount = goals.count { it.completed }
     val primaryActiveGoal = goals.firstOrNull { !it.completed } ?: goals.firstOrNull()
     val latestPost = (publicPostsState as? UiState.Success)?.data?.firstOrNull()
+    val songs = (songsState as? UiState.Success)?.data.orEmpty()
+    val spotlightSong = activeSong ?: songs.firstOrNull()
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -266,6 +283,17 @@ fun DashboardScreen(
                 }
             }
 
+            // 2b. Interactive Liquid Glass Companion Pet Card
+            item {
+                LiquidGlassPetCard(
+                    pet = pet,
+                    onPetBuddy = onPetBuddy,
+                    onFeedBuddy = onFeedBuddy,
+                    onPlayWithBuddy = onPlayWithBuddy,
+                    onCustomizePet = onCustomizePet
+                )
+            }
+
             // 3. Asymmetric 2-Column Bento Row: Meals & Cycle Phase
             item {
                 Row(
@@ -425,7 +453,7 @@ fun DashboardScreen(
                         val defaultTitle = if (goals.isNotEmpty()) {
                             "Daily Movement Check-In"
                         } else {
-                            "Starting My Lumina Routine"
+                            "Starting My MoodyFit Routine"
                         }
                         val defaultMetric = "${(avgGoalProgress * 100).toInt()}% goals • $consumedCalories kcal"
                         QuickActionGlassPill(
@@ -441,6 +469,83 @@ fun DashboardScreen(
                             },
                             testTag = "quick_share_win"
                         )
+                    }
+                    item {
+                        QuickActionGlassPill(
+                            icon = Icons.Rounded.MusicNote,
+                            label = "Mood Songs",
+                            tint = glass.accentAmber,
+                            onClick = { onNavigateTab(4) },
+                            testTag = "quick_open_songs"
+                        )
+                    }
+                }
+            }
+
+            // 4b. Mood Soundtrack Glass Card
+            if (spotlightSong != null) {
+                item {
+                    val isSpotlightPlaying = isAudioPlaying && activeSong?.id == spotlightSong.id
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_songs_card"),
+                        accentTint = glass.accentAmber,
+                        contentPadding = PaddingValues(16.dp),
+                        onClick = { onNavigateTab(4) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                LiquidGlassPill(
+                                    selected = isSpotlightPlaying,
+                                    accentColor = glass.accentAmber,
+                                    onClick = { onPlayOrToggleSong(spotlightSong) },
+                                    contentPadding = PaddingValues(10.dp),
+                                    modifier = Modifier.testTag("dashboard_song_play_pill")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSpotlightPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (isSpotlightPlaying) "Pause song" else "Play song",
+                                        tint = glass.accentAmber,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = if (isSpotlightPlaying) "NOW PLAYING • MOOD SONGS" else "MOOD SOUNDTRACK",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = glass.accentAmber
+                                    )
+                                    Text(
+                                        text = spotlightSong.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${spotlightSong.artist} • ${spotlightSong.moodEnum.label}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Library",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = glass.accentAmber
+                            )
+                        }
                     }
                 }
             }
@@ -483,7 +588,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("dashboard_social_card"),
-                    onClick = { onNavigateTab(4) }
+                    onClick = { onNavigateTab(5) }
                 ) {
                     Column {
                         Row(
@@ -607,7 +712,7 @@ fun UserAvatar(
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { it.first().uppercaseChar().toString() }
-            .ifBlank { "L" }
+            .ifBlank { "M" }
         Box(
             modifier = modifier
                 .clip(CircleShape)

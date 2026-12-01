@@ -300,7 +300,7 @@ fun SocialScreen(
                                                     type = "text/plain"
                                                     putExtra(
                                                         Intent.EXTRA_TEXT,
-                                                        "${post.title} (${post.summaryMetric}) — ${post.caption} #LuminaWellness"
+                                                        "${post.title} (${post.summaryMetric}) — ${post.caption} #MoodyFit"
                                                     )
                                                 }
                                                 context.startActivity(Intent.createChooser(sendIntent, "Share milestone"))

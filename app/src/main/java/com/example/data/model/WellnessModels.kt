@@ -1,6 +1,8 @@
 package com.example.data.model
 
 import androidx.annotation.Keep
+import androidx.annotation.RawRes
+import com.example.R
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -62,6 +64,42 @@ enum class CycleMood(val label: String) {
     }
 }
 
+enum class PetSpecies(val label: String, val tagline: String) {
+    MOCHI_CAT("Mochi Cat", "Cozy & agile rhythm buddy"),
+    LUMI_FOX("Lumi Fox", "Bright & spirited trail partner"),
+    DEW_BUNNY("Dew Bunny", "Gentle & mindful wellness spirit"),
+    AQUA_SEAL("Aqua Seal", "Playful hydration & swim pal");
+
+    companion object {
+        fun fromRaw(raw: String): PetSpecies =
+            entries.firstOrNull { it.name == raw } ?: MOCHI_CAT
+    }
+}
+
+enum class SongMood(val label: String) {
+    CALM("Calm"),
+    ENERGETIC("Energetic"),
+    COZY("Cozy"),
+    FOCUS("Focus");
+
+    companion object {
+        fun fromRaw(raw: String): SongMood =
+            entries.firstOrNull { it.name == raw } ?: CALM
+    }
+}
+
+enum class SoundKey(val label: String, @RawRes val rawResId: Int) {
+    GLACIER_LOFI("Glacier Lo-Fi", R.raw.song_glacier_lofi),
+    ROSE_CALM("Rose Quartz Calm", R.raw.song_rose_calm),
+    CARDIO_PULSE("Pulse Cardio Beat", R.raw.song_cardio_pulse),
+    MORNING_DEW("Morning Dew Chimes", R.raw.song_morning_dew);
+
+    companion object {
+        fun fromRaw(raw: String): SoundKey =
+            entries.firstOrNull { it.name == raw } ?: GLACIER_LOFI
+    }
+}
+
 enum class SharedPostType(val label: String) {
     FITNESS("Fitness"),
     MEAL("Meal Plan"),
@@ -88,7 +126,7 @@ enum class PostVisibility(val label: String) {
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val displayName: String = "Lumina Member",
+    val displayName: String = "MoodyFit Member",
     val photoUrl: String? = null,
     val dailyCalorieTarget: Long = 2000L,
     val dailyProteinTarget: Long = 110L,
@@ -153,6 +191,52 @@ data class PeriodLog(
 ) {
     val flowEnum: FlowIntensity get() = FlowIntensity.fromRaw(flowIntensity)
     val moodEnum: CycleMood get() = CycleMood.fromRaw(mood)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CompanionPet(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val petName: String = "Mochi",
+    val species: String = PetSpecies.MOCHI_CAT.name,
+    val hunger: Long = 75L,
+    val energy: Long = 80L,
+    val happiness: Long = 85L,
+    val xp: Long = 0L,
+    val level: Long = 1L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val speciesEnum: PetSpecies get() = PetSpecies.fromRaw(species)
+    val moodStatus: String
+        get() = when {
+            happiness >= 80L && energy >= 60L -> "Radiant"
+            hunger < 35L -> "Hungry"
+            energy < 35L -> "Sleepy"
+            happiness >= 55L -> "Cozy"
+            else -> "Needs Care"
+        }
+    val xpInCurrentLevel: Float
+        get() = ((xp % 100L).toFloat() / 100f).coerceIn(0f, 1f)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class MoodSong(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val artist: String = "MoodyFit Studio",
+    val moodTag: String = SongMood.CALM.name,
+    val soundKey: String = SoundKey.GLACIER_LOFI.name,
+    val bpm: Long = 84L,
+    val favorite: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val moodEnum: SongMood get() = SongMood.fromRaw(moodTag)
+    val soundKeyEnum: SoundKey get() = SoundKey.fromRaw(soundKey)
 }
 
 @Keep

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CompanionPet
 import com.example.data.model.CycleMood
 import com.example.data.model.FitnessGoal
 import com.example.data.model.FlowIntensity
@@ -43,8 +44,11 @@ import com.example.data.model.GoalCategory
 import com.example.data.model.MealPlan
 import com.example.data.model.MealSlot
 import com.example.data.model.PeriodLog
+import com.example.data.model.PetSpecies
 import com.example.data.model.PostVisibility
 import com.example.data.model.SharedPostType
+import com.example.data.model.SongMood
+import com.example.data.model.SoundKey
 import com.example.data.model.UserProfile
 import com.example.data.model.currentEpochDay
 import com.example.data.model.formatEpochDay
@@ -854,3 +858,235 @@ fun TargetsSettingsSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AddSongSheet(
+    onDismiss: () -> Unit,
+    onSave: (title: String, artist: String, moodTag: SongMood, soundKey: SoundKey, bpm: Long) -> Unit
+) {
+    val glass = LocalGlassTokens.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("MoodyFit Studio") }
+    var moodTag by remember { mutableStateOf(SongMood.CALM) }
+    var soundKey by remember { mutableStateOf(SoundKey.GLACIER_LOFI) }
+    var bpmText by remember { mutableStateOf("88") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            Text("Add Mood Song", style = MaterialTheme.typography.headlineSmall)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                label = { Text("Track title (e.g. Rainy Glass Stretch)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("song_title_input")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = artist,
+                    onValueChange = { artist = it.take(60) },
+                    label = { Text("Artist / Vibe") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1.7f)
+                        .testTag("song_artist_input")
+                )
+                OutlinedTextField(
+                    value = bpmText,
+                    onValueChange = { bpmText = it.filter(Char::isDigit).take(3) },
+                    label = { Text("BPM") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text("Mood Tag", style = MaterialTheme.typography.labelLarge)
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SongMood.entries.forEach { mood ->
+                    LiquidGlassPill(
+                        selected = moodTag == mood,
+                        accentColor = glass.accentViolet,
+                        onClick = { moodTag = mood }
+                    ) {
+                        Text(mood.label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text("Audio Soundscape", style = MaterialTheme.typography.labelLarge)
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoundKey.entries.forEach { key ->
+                    LiquidGlassPill(
+                        selected = soundKey == key,
+                        accentColor = glass.accentAqua,
+                        onClick = { soundKey = key }
+                    ) {
+                        Text(key.label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            if (errorText != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = {
+                    val cleanTitle = title.trim()
+                    val cleanArtist = artist.trim()
+                    val bpm = bpmText.toLongOrNull() ?: 0L
+                    when {
+                        cleanTitle.isEmpty() -> errorText = "Please enter a track title."
+                        cleanArtist.isEmpty() -> errorText = "Please enter an artist or studio name."
+                        bpm !in 40L..220L -> errorText = "BPM must be between 40 and 220."
+                        else -> onSave(cleanTitle, cleanArtist, moodTag, soundKey, bpm)
+                    }
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("save_song_button")
+            ) {
+                Text("Add to Mood Songs")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun PetCustomizeSheet(
+    pet: CompanionPet,
+    onDismiss: () -> Unit,
+    onSave: (petName: String, species: PetSpecies) -> Unit
+) {
+    val glass = LocalGlassTokens.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var petName by remember(pet) { mutableStateOf(pet.petName) }
+    var species by remember(pet) { mutableStateOf(pet.speciesEnum) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            Text("Customize Wellness Companion", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = "Your buddy grows happier & earns XP as you crush goals, log meals, and share wins.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = petName,
+                onValueChange = { petName = it.take(40) },
+                label = { Text("Companion Name") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pet_name_input")
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text("Choose Species", style = MaterialTheme.typography.labelLarge)
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PetSpecies.entries.forEach { option ->
+                    val tint = when (option) {
+                        PetSpecies.MOCHI_CAT -> glass.accentRose
+                        PetSpecies.LUMI_FOX -> glass.accentAmber
+                        PetSpecies.DEW_BUNNY -> glass.accentViolet
+                        PetSpecies.AQUA_SEAL -> glass.accentAqua
+                    }
+                    LiquidGlassPill(
+                        selected = species == option,
+                        accentColor = tint,
+                        onClick = { species = option }
+                    ) {
+                        Column {
+                            Text(option.label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = species.tagline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (errorText != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = {
+                    val cleanName = petName.trim()
+                    if (cleanName.isEmpty()) {
+                        errorText = "Please enter a name for your companion."
+                    } else {
+                        onSave(cleanName, species)
+                    }
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("save_pet_button")
+            ) {
+                Text("Save Companion")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+

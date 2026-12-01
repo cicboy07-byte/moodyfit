@@ -30,15 +30,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -66,6 +72,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -73,14 +80,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.MoodyAudioPlayer
 import com.example.data.model.FitnessGoal
 import com.example.data.model.MealPlan
+import com.example.data.model.MoodSong
 import com.example.data.model.PeriodLog
 import com.example.data.model.SharedPostType
 import com.example.data.repository.WellnessRepository
 import com.example.data.repository.attemptAutoSignIn
 import com.example.data.repository.signOutUser
 import com.example.ui.components.LiquidGlassBackground
+import com.example.ui.components.LiquidGlassPill
+import com.example.ui.screens.AddSongSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CycleScreen
 import com.example.ui.screens.DashboardScreen
@@ -89,8 +100,10 @@ import com.example.ui.screens.GoalEditorSheet
 import com.example.ui.screens.MealEditorSheet
 import com.example.ui.screens.MealsScreen
 import com.example.ui.screens.PeriodLogEditorSheet
+import com.example.ui.screens.PetCustomizeSheet
 import com.example.ui.screens.ShareMilestoneSheet
 import com.example.ui.screens.SocialScreen
+import com.example.ui.screens.SongsScreen
 import com.example.ui.screens.TargetsSettingsSheet
 import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.LuminaTheme
@@ -124,11 +137,12 @@ private data class NavTab(
     val unselectedIcon: ImageVector
 )
 
-private val LuminaTabs = listOf(
+private val MoodyTabs = listOf(
     NavTab("Home", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
     NavTab("Fitness", Icons.Rounded.FitnessCenter, Icons.Outlined.FitnessCenter),
     NavTab("Meals", Icons.Rounded.Restaurant, Icons.Outlined.Restaurant),
     NavTab("Cycle", Icons.Rounded.WaterDrop, Icons.Outlined.WaterDrop),
+    NavTab("Songs", Icons.Rounded.MusicNote, Icons.Outlined.MusicNote),
     NavTab("Social", Icons.Rounded.People, Icons.Outlined.PeopleOutline)
 )
 
@@ -170,9 +184,9 @@ fun AppContent(
     } else {
         val uid = user.uid
         key(uid) {
-            AuthenticatedLuminaDashboard(
+            AuthenticatedMoodyFitDashboard(
                 currentUserId = uid,
-                initialDisplayName = user.displayName ?: "Lumina Member",
+                initialDisplayName = user.displayName ?: "MoodyFit Member",
                 initialPhotoUrl = user.photoUrl?.toString(),
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
@@ -188,7 +202,7 @@ fun AppContent(
 }
 
 @Composable
-private fun AuthenticatedLuminaDashboard(
+private fun AuthenticatedMoodyFitDashboard(
     currentUserId: String,
     initialDisplayName: String,
     initialPhotoUrl: String?,
@@ -207,6 +221,7 @@ private fun AuthenticatedLuminaDashboard(
                 val db = FirebaseFirestore.getInstance(databaseId)
                 WellnessViewModel(
                     repository = WellnessRepository(db),
+                    audioPlayer = MoodyAudioPlayer(app),
                     currentUserId = currentUserId,
                     initialDisplayName = initialDisplayName,
                     initialPhotoUrl = initialPhotoUrl
@@ -216,6 +231,11 @@ private fun AuthenticatedLuminaDashboard(
     )
 
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val companionPet by viewModel.companionPet.collectAsStateWithLifecycle()
+    val moodSongsState by viewModel.moodSongs.collectAsStateWithLifecycle()
+    val activeSong by viewModel.activeSong.collectAsStateWithLifecycle()
+    val isAudioPlaying by viewModel.isAudioPlaying.collectAsStateWithLifecycle()
+    val audioProgress by viewModel.audioProgress.collectAsStateWithLifecycle()
     val goalsState by viewModel.fitnessGoals.collectAsStateWithLifecycle()
     val mealsState by viewModel.mealPlans.collectAsStateWithLifecycle()
     val periodLogsState by viewModel.periodLogs.collectAsStateWithLifecycle()
@@ -245,6 +265,8 @@ private fun AuthenticatedLuminaDashboard(
     var sharePresetMetric by remember { mutableStateOf("") }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showAddSongSheet by remember { mutableStateOf(false) }
+    var showPetCustomizeSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != 0) {
         selectedTab = 0
@@ -284,12 +306,24 @@ private fun AuthenticatedLuminaDashboard(
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        val contentBottomPadding = PaddingValues(bottom = if (useNavigationRail) 24.dp else 116.dp)
+                        val hasMiniPlayer = activeSong != null && selectedTab != 4
+                        val contentBottomPadding = PaddingValues(
+                            bottom = when {
+                                useNavigationRail && hasMiniPlayer -> 92.dp
+                                useNavigationRail -> 24.dp
+                                hasMiniPlayer -> 178.dp
+                                else -> 116.dp
+                            }
+                        )
                         when (selectedTab) {
                             0 -> DashboardScreen(
                                 profile = profile,
+                                pet = companionPet,
                                 goalsState = goalsState,
                                 mealsState = mealsState,
+                                songsState = moodSongsState,
+                                activeSong = activeSong,
+                                isAudioPlaying = isAudioPlaying,
                                 cycleSummary = cycleSummary,
                                 publicPostsState = publicPostsState,
                                 cheeredPostIds = cheeredPostIds,
@@ -318,6 +352,11 @@ private fun AuthenticatedLuminaDashboard(
                                     showShareSheet = true
                                 },
                                 onToggleCheer = viewModel::toggleCheer,
+                                onPetBuddy = viewModel::petBuddy,
+                                onFeedBuddy = viewModel::feedBuddy,
+                                onPlayWithBuddy = viewModel::playWithBuddy,
+                                onCustomizePet = { showPetCustomizeSheet = true },
+                                onPlayOrToggleSong = viewModel::playOrToggleSong,
                                 bottomContentPadding = contentBottomPadding
                             )
                             1 -> FitnessScreen(
@@ -376,6 +415,20 @@ private fun AuthenticatedLuminaDashboard(
                                 onDeleteLog = viewModel::deletePeriodLog,
                                 bottomContentPadding = contentBottomPadding
                             )
+                            4 -> SongsScreen(
+                                songsState = moodSongsState,
+                                activeSong = activeSong,
+                                isPlaying = isAudioPlaying,
+                                progress = audioProgress,
+                                onPlayOrToggle = viewModel::playOrToggleSong,
+                                onNext = viewModel::playNextSong,
+                                onPrevious = viewModel::playPreviousSong,
+                                onSeek = viewModel::seekAudio,
+                                onToggleFavorite = viewModel::toggleSongFavorite,
+                                onDeleteSong = viewModel::deleteMoodSong,
+                                onOpenAddSong = { showAddSongSheet = true },
+                                bottomContentPadding = contentBottomPadding
+                            )
                             else -> SocialScreen(
                                 currentUserId = currentUserId,
                                 publicPostsState = publicPostsState,
@@ -396,6 +449,25 @@ private fun AuthenticatedLuminaDashboard(
                 }
             }
 
+            val currentSong = activeSong
+            if (currentSong != null && selectedTab != 4) {
+                LiquidGlassMiniPlayer(
+                    song = currentSong,
+                    isPlaying = isAudioPlaying,
+                    onTogglePlay = { viewModel.playOrToggleSong(currentSong) },
+                    onNext = viewModel::playNextSong,
+                    onOpenSongs = { selectedTab = 4 },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = if (useNavigationRail) 96.dp else 16.dp,
+                            end = 16.dp,
+                            bottom = if (useNavigationRail) 16.dp else 88.dp
+                        )
+                )
+            }
+
             if (!useNavigationRail) {
                 LiquidGlassBottomBar(
                     selectedTab = selectedTab,
@@ -403,7 +475,7 @@ private fun AuthenticatedLuminaDashboard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
             }
         }
@@ -483,6 +555,106 @@ private fun AuthenticatedLuminaDashboard(
             }
         )
     }
+
+    if (showAddSongSheet) {
+        AddSongSheet(
+            onDismiss = { showAddSongSheet = false },
+            onSave = { title, artist, moodTag, soundKey, bpm ->
+                viewModel.addMoodSong(title, artist, moodTag, soundKey, bpm)
+                showAddSongSheet = false
+            }
+        )
+    }
+
+    if (showPetCustomizeSheet) {
+        PetCustomizeSheet(
+            pet = companionPet,
+            onDismiss = { showPetCustomizeSheet = false },
+            onSave = { petName, species ->
+                viewModel.customizePet(petName, species)
+                showPetCustomizeSheet = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassMiniPlayer(
+    song: MoodSong,
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onOpenSongs: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalGlassTokens.current
+    val fillBrush = Brush.verticalGradient(listOf(glass.fillTop, glass.fillBottom))
+    val borderBrush = Brush.linearGradient(listOf(glass.borderTop, glass.borderBottom))
+
+    Row(
+        modifier = modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(fillBrush, CircleShape)
+            .border(1.dp, borderBrush, CircleShape)
+            .clickable(onClick = onOpenSongs)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("mini_player_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            LiquidGlassPill(
+                selected = isPlaying,
+                accentColor = glass.accentAmber,
+                contentPadding = PaddingValues(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = glass.accentAmber,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${song.artist} • ${song.moodEnum.label}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onTogglePlay) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = glass.accentAmber
+                )
+            }
+            IconButton(onClick = onNext) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Next song",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -497,21 +669,22 @@ private fun LiquidGlassBottomBar(
 
     Row(
         modifier = modifier
-            .widthIn(max = 560.dp)
+            .widthIn(max = 580.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
             .background(fillBrush, RoundedCornerShape(32.dp))
             .border(1.2.dp, borderBrush, RoundedCornerShape(32.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LuminaTabs.forEachIndexed { index, tab ->
+        MoodyTabs.forEachIndexed { index, tab ->
             val selected = index == selectedTab
             val tint = when (index) {
                 3 -> glass.accentRose
                 2 -> glass.accentMint
-                4 -> glass.accentViolet
+                4 -> glass.accentAmber
+                5 -> glass.accentViolet
                 else -> glass.accentAqua
             }
             Column(
@@ -524,7 +697,7 @@ private fun LiquidGlassBottomBar(
                         else Modifier
                     )
                     .clickable { onSelectTab(index) }
-                    .padding(vertical = 6.dp)
+                    .padding(vertical = 6.dp, horizontal = 2.dp)
                     .testTag("nav_tab_${tab.label.lowercase()}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -533,15 +706,17 @@ private fun LiquidGlassBottomBar(
                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                     contentDescription = tab.label,
                     tint = if (selected) tint else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = tab.label,
-                    style = MaterialTheme.typography.labelMedium.copy(
+                    style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     ),
                     color = if (selected) tint else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -563,7 +738,7 @@ private fun LiquidGlassNavigationRail(
             .border(1.dp, glass.borderTop, RoundedCornerShape(28.dp))
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        LuminaTabs.forEachIndexed { index, tab ->
+        MoodyTabs.forEachIndexed { index, tab ->
             val selected = index == selectedTab
             NavigationRailItem(
                 selected = selected,

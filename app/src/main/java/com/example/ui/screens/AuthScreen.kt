@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
@@ -99,7 +100,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Lumina Wellness",
+                            text = "MoodyFit",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -116,7 +117,7 @@ fun AuthScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
                             painter = painterResource(id = R.drawable.img_hero_wellness),
-                            contentDescription = "Lumina translucent glass wellness banner",
+                            contentDescription = "MoodyFit translucent glass wellness banner",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -136,7 +137,7 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Track personal fitness goals, balanced meal plans, and private cycle insights inside a calm translucent dashboard.",
+                            text = "Track personal fitness goals, balanced meals, private cycle logs, mood songs, and your interactive companion pet inside a calm translucent dashboard.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -165,6 +166,12 @@ fun AuthScreen(
                                 icon = Icons.Rounded.WaterDrop,
                                 label = "Cycle",
                                 tint = glass.accentRose,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FeatureGlassChip(
+                                icon = Icons.Rounded.MusicNote,
+                                label = "Songs",
+                                tint = glass.accentAmber,
                                 modifier = Modifier.weight(1f)
                             )
                         }
