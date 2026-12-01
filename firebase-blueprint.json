@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and wellness targets.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1-60 chars)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional user avatar URL (omitted if null)."
+        },
+        "dailyCalorieTarget": {
+          "type": "integer",
+          "description": "Daily calorie target (800-6000)."
+        },
+        "dailyProteinTarget": {
+          "type": "integer",
+          "description": "Daily protein target in grams (20-400)."
+        },
+        "averageCycleLength": {
+          "type": "integer",
+          "description": "Average menstrual cycle length in days (18-45)."
+        },
+        "averagePeriodLength": {
+          "type": "integer",
+          "description": "Average period duration in days (2-12)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "dailyCalorieTarget",
+        "dailyProteinTarget",
+        "averageCycleLength",
+        "averagePeriodLength",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FitnessGoal": {
+      "title": "FitnessGoal",
+      "description": "Personal fitness goal tracked by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Goal title (1-80 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["CARDIO", "STRENGTH", "MOBILITY", "STEPS", "HYDRATION"],
+          "description": "Fitness goal category."
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "Target value (1-1000000)."
+        },
+        "currentValue": {
+          "type": "integer",
+          "description": "Current achieved value (0-1000000)."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Measurement unit (1-20 chars)."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the goal target is reached."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "targetValue",
+        "currentValue",
+        "unit",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MealPlan": {
+      "title": "MealPlan",
+      "description": "Planned or logged meal entry with macro targets.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Meal title (1-100 chars)."
+        },
+        "mealSlot": {
+          "type": "string",
+          "enum": ["BREAKFAST", "LUNCH", "DINNER", "SNACK"],
+          "description": "Meal slot."
+        },
+        "dayLabel": {
+          "type": "string",
+          "description": "Planned day label (1-30 chars)."
+        },
+        "calories": {
+          "type": "integer",
+          "description": "Calories (0-10000)."
+        },
+        "proteinGrams": {
+          "type": "integer",
+          "description": "Protein in grams (0-500)."
+        },
+        "carbsGrams": {
+          "type": "integer",
+          "description": "Carbohydrates in grams (0-500)."
+        },
+        "fatsGrams": {
+          "type": "integer",
+          "description": "Fats in grams (0-500)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional meal preparation notes (<= 300 chars, omitted if null)."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the planned meal was eaten."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "mealSlot",
+        "dayLabel",
+        "calories",
+        "proteinGrams",
+        "carbsGrams",
+        "fatsGrams",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PeriodLog": {
+      "title": "PeriodLog",
+      "description": "Private menstrual cycle and symptom log.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID."
+        },
+        "startDateEpochDay": {
+          "type": "integer",
+          "description": "Period start date as epoch day."
+        },
+        "endDateEpochDay": {
+          "type": "integer",
+          "description": "Optional period end date as epoch day (omitted if null)."
+        },
+        "flowIntensity": {
+          "type": "string",
+          "enum": ["SPOTTING", "LIGHT", "MEDIUM", "HEAVY"],
+          "description": "Flow intensity."
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["CALM", "ENERGETIC", "TIRED", "SENSITIVE", "FOCUSED"],
+          "description": "Mood state."
+        },
+        "symptoms": {
+          "type": "array",
+          "description": "List of symptom labels (max 8 items)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional private cycle notes (<= 300 chars, omitted if null)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "startDateEpochDay",
+        "flowIntensity",
+        "mood",
+        "symptoms",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedPost": {
+      "title": "SharedPost",
+      "description": "Community wellness post shared by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "Author user UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Author display name (1-60 chars)."
+        },
+        "authorPhotoUrl": {
+          "type": "string",
+          "description": "Optional author avatar URL (omitted if null)."
+        },
+        "postType": {
+          "type": "string",
+          "enum": ["FITNESS", "MEAL", "WELLNESS"],
+          "description": "Category of shared update."
+        },
+        "title": {
+          "type": "string",
+          "description": "Headline of the shared milestone (1-100 chars)."
+        },
+        "summaryMetric": {
+          "type": "string",
+          "description": "Compact metric badge (1-80 chars)."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Post caption (1-400 chars)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"],
+          "description": "Post visibility."
+        },
+        "cheersCount": {
+          "type": "integer",
+          "description": "Number of community cheers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "postType",
+        "title",
+        "summaryMetric",
+        "caption",
+        "visibility",
+        "cheersCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CheeredPost": {
+      "title": "CheeredPost",
+      "description": "Tracks which public posts a user has cheered.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Cheering user UID."
+        },
+        "postId": {
+          "type": "string",
+          "description": "Target shared post ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "postId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user wellness profile and targets."
+    },
+    "/users/{userId}/fitness_goals/{goalId}": {
+      "schema": {
+        "$ref": "#/entities/FitnessGoal"
+      },
+      "description": "User's personal fitness goals."
+    },
+    "/users/{userId}/meal_plans/{mealId}": {
+      "schema": {
+        "$ref": "#/entities/MealPlan"
+      },
+      "description": "User's personal meal plans and macros."
+    },
+    "/users/{userId}/period_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/PeriodLog"
+      },
+      "description": "User's private period and symptom logs."
+    },
+    "/users/{userId}/cheered_posts/{postId}": {
+      "schema": {
+        "$ref": "#/entities/CheeredPost"
+      },
+      "description": "User's cheered shared posts."
+    },
+    "/shared_posts/{postId}": {
+      "schema": {
+        "$ref": "#/entities/SharedPost"
+      },
+      "description": "Shared wellness and fitness milestones."
+    }
+  }
+}

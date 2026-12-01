@@ -1,0 +1,6 @@
+{
+  "name": "Lumina",
+  "description": "Minimalist liquid glass wellness dashboard for fitness goals, meal plans, period tracking, and social sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,266 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.dailyCalorieTarget is int && data.dailyCalorieTarget >= 800 && data.dailyCalorieTarget <= 6000 &&
+             data.dailyProteinTarget is int && data.dailyProteinTarget >= 20 && data.dailyProteinTarget <= 400 &&
+             data.averageCycleLength is int && data.averageCycleLength >= 18 && data.averageCycleLength <= 45 &&
+             data.averagePeriodLength is int && data.averagePeriodLength >= 2 && data.averagePeriodLength <= 12 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFitnessGoal(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.category in ['CARDIO', 'STRENGTH', 'MOBILITY', 'STEPS', 'HYDRATION'] &&
+             data.targetValue is int && data.targetValue > 0 && data.targetValue <= 1000000 &&
+             data.currentValue is int && data.currentValue >= 0 && data.currentValue <= 1000000 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20 &&
+             data.completed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMealPlan(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.mealSlot in ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] &&
+             data.dayLabel is string && data.dayLabel.size() >= 1 && data.dayLabel.size() <= 30 &&
+             data.calories is int && data.calories >= 0 && data.calories <= 10000 &&
+             data.proteinGrams is int && data.proteinGrams >= 0 && data.proteinGrams <= 500 &&
+             data.carbsGrams is int && data.carbsGrams >= 0 && data.carbsGrams <= 500 &&
+             data.fatsGrams is int && data.fatsGrams >= 0 && data.fatsGrams <= 500 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.completed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPeriodLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.startDateEpochDay is int && data.startDateEpochDay >= 0 && data.startDateEpochDay <= 100000 &&
+             (!('endDateEpochDay' in data) || (data.endDateEpochDay is int && data.endDateEpochDay >= data.startDateEpochDay && data.endDateEpochDay <= 100000)) &&
+             data.flowIntensity in ['SPOTTING', 'LIGHT', 'MEDIUM', 'HEAVY'] &&
+             data.mood in ['CALM', 'ENERGETIC', 'TIRED', 'SENSITIVE', 'FOCUSED'] &&
+             data.symptoms is list && data.symptoms.size() <= 8 &&
+             (data.symptoms.size() == 0 || (data.symptoms[0] is string && data.symptoms[0].size() <= 40)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSharedPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 500)) &&
+             data.postType in ['FITNESS', 'MEAL', 'WELLNESS'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.summaryMetric is string && data.summaryMetric.size() >= 1 && data.summaryMetric.size() <= 80 &&
+             data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 400 &&
+             data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.cheersCount is int && data.cheersCount >= 0 && data.cheersCount <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCheeredPost(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.postId is string && isValidId(data.postId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'dailyCalorieTarget', 'dailyProteinTarget', 'averageCycleLength', 'averagePeriodLength', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'dailyCalorieTarget', 'dailyProteinTarget', 'averageCycleLength', 'averagePeriodLength', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'dailyCalorieTarget', 'dailyProteinTarget', 'averageCycleLength', 'averagePeriodLength', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /fitness_goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(goalId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'category', 'targetValue', 'currentValue', 'unit', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'category', 'targetValue', 'currentValue', 'unit', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidFitnessGoal(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(goalId) &&
+                         isValidFitnessGoal(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'targetValue', 'currentValue', 'unit', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      match /meal_plans/{mealId} {
+        allow get: if isOwner(userId) && isValidId(mealId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(mealId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'mealSlot', 'dayLabel', 'calories', 'proteinGrams', 'carbsGrams', 'fatsGrams', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'mealSlot', 'dayLabel', 'calories', 'proteinGrams', 'carbsGrams', 'fatsGrams', 'notes', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidMealPlan(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(mealId) &&
+                         isValidMealPlan(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mealSlot', 'dayLabel', 'calories', 'proteinGrams', 'carbsGrams', 'fatsGrams', 'notes', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(mealId);
+      }
+
+      match /period_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'startDateEpochDay', 'flowIntensity', 'mood', 'symptoms', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'startDateEpochDay', 'endDateEpochDay', 'flowIntensity', 'mood', 'symptoms', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidPeriodLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         isValidPeriodLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['startDateEpochDay', 'endDateEpochDay', 'flowIntensity', 'mood', 'symptoms', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /cheered_posts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(postId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['userId', 'postId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'postId', 'createdAt']) &&
+                         isValidCheeredPost(incoming()) &&
+                         exists(/databases/$(database)/documents/shared_posts/$(postId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+    }
+
+    match /shared_posts/{postId} {
+      allow get: if isSignedIn() &&
+                    isValidId(postId) &&
+                    (existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.authorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().cheersCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'postType', 'title', 'summaryMetric', 'caption', 'visibility', 'cheersCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorPhotoUrl', 'postType', 'title', 'summaryMetric', 'caption', 'visibility', 'cheersCount', 'createdAt', 'updatedAt']) &&
+                       isValidSharedPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidSharedPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Author edits post content/visibility
+                         (
+                           existing().authorId == request.auth.uid &&
+                           incoming().cheersCount == existing().cheersCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'authorPhotoUrl', 'title', 'summaryMetric', 'caption', 'visibility', 'updatedAt'])
+                         ) ||
+                         // Tier 2: Authenticated community member cheers/uncheers atomically with user's cheered_posts marker
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount', 'updatedAt']) &&
+                           (
+                             (
+                               incoming().cheersCount == existing().cheersCount + 1 &&
+                               !exists(/databases/$(database)/documents/users/$(request.auth.uid)/cheered_posts/$(postId)) &&
+                               existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/cheered_posts/$(postId))
+                             ) ||
+                             (
+                               existing().cheersCount > 0 &&
+                               incoming().cheersCount == existing().cheersCount - 1 &&
+                               exists(/databases/$(database)/documents/users/$(request.auth.uid)/cheered_posts/$(postId)) &&
+                               !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/cheered_posts/$(postId))
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(postId) &&
+                       existing().authorId == request.auth.uid;
+    }
+  }
+}
