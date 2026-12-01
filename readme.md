@@ -1,0 +1,2 @@
+Moodyfit is a holistic health and wellness tracking application designed to help users understand the connection between their physical activity, emotional well-being, and menstrual cycle.
+Instead of juggling three separate apps, users can log daily moods, track workouts, and monitor cycle phases in one unified dashboard—helping them spot patterns, optimize energy levels, and build sustainable health habits.
